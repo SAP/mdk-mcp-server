@@ -41,19 +41,14 @@ export class GitHubFetcher {
    */
   parseGitHubUrl(url: string): GitHubSource | null {
     try {
-      // Handle both github.com and github.wdf.sap.corp URLs
+      // Handle github.com URLs
       const patterns = [
         // Standard GitHub: https://github.com/owner/repo/tree/branch/path
         /github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/(.+)/,
         // Standard GitHub: https://github.com/owner/repo/tree/branch (no path)
         /github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/?$/,
-        // GitHub Enterprise: https://github.wdf.sap.corp/owner/repo/tree/branch/path
-        /github\.wdf\.sap\.corp\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/(.+)/,
-        // GitHub Enterprise: https://github.wdf.sap.corp/owner/repo/tree/branch (no path)
-        /github\.wdf\.sap\.corp\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/?$/,
         // Without tree/branch: https://github.com/owner/repo
         /github\.com\/([^/]+)\/([^/]+)\/?$/,
-        /github\.wdf\.sap\.corp\/([^/]+)\/([^/]+)\/?$/,
       ];
 
       for (const pattern of patterns) {
