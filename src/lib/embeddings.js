@@ -4,24 +4,79 @@ import path from "path";
 import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const MiniLM = (async () => {
+// Environment variable configuration
+const ALLOW_REMOTE_MODELS = process.env.MDK_ALLOW_REMOTE_MODELS !== "false"; // default true for backward compat
+const LOCAL_MODEL_PATH = process.env.MDK_LOCAL_MODEL_PATH;
+const DISABLE_EMBEDDINGS = process.env.MDK_DISABLE_EMBEDDINGS === "true";
+
+// Lazy initialization - model only loaded when first needed
+let MiniLM = null;
+let modelLoadError = null;
+
+async function initializeModel() {
+  if (DISABLE_EMBEDDINGS) {
+    throw new Error(
+      "Embeddings disabled via MDK_DISABLE_EMBEDDINGS environment variable"
+    );
+  }
+
+  if (MiniLM) {
+    return MiniLM;
+  }
+
+  if (modelLoadError) {
+    throw modelLoadError;
+  }
+
   const packageName = "Xenova";
   const modelName = "all-MiniLM-L6-v2";
-  const loadModel = () =>
-    pipeline("feature-extraction", packageName + "/" + modelName, {
+
+  const loadModel = () => {
+    const options = {
       dtype: "fp32",
-    });
+    };
+
+    // Apply local model path if configured
+    if (LOCAL_MODEL_PATH) {
+      env.localModelPath = LOCAL_MODEL_PATH;
+      env.allowRemoteModels = false;
+    } else if (!ALLOW_REMOTE_MODELS) {
+      env.allowRemoteModels = false;
+    }
+
+    return pipeline("feature-extraction", packageName + "/" + modelName, options);
+  };
+
   try {
-    return await loadModel();
-  } catch {
+    MiniLM = await loadModel();
+    return MiniLM;
+  } catch (error) {
     // in case the model cannot be loaded because of corrupted files, clear the cache and try again
-    await fs.rm(path.join(env.cacheDir, packageName, modelName), {
-      recursive: true,
-      force: true,
-    });
-    return await loadModel();
+    try {
+      await fs.rm(path.join(env.cacheDir, packageName, modelName), {
+        recursive: true,
+        force: true,
+      });
+      MiniLM = await loadModel();
+      return MiniLM;
+    } catch (retryError) {
+      // Store the error for future calls
+      modelLoadError = new Error(
+        `Failed to load embedding model: ${retryError.message}. ` +
+        `The server will continue without semantic search capabilities. ` +
+        `To fix: (1) Set MDK_LOCAL_MODEL_PATH to a local model directory, ` +
+        `(2) Allow remote access to huggingface.co, or ` +
+        `(3) Set MDK_DISABLE_EMBEDDINGS=true to suppress this warning.`
+      );
+      modelLoadError.code = "EMBEDDING_LOAD_FAILED";
+      throw modelLoadError;
+    }
   }
-})();
+}
+
+export function isEmbeddingsAvailable() {
+  return !DISABLE_EMBEDDINGS && !modelLoadError;
+}
 
 export async function loadChunks(
   id,
@@ -128,7 +183,7 @@ export async function loadChunks(
 }
 
 export async function getEmbeddings(text) {
-  const extractor = await MiniLM;
+  const extractor = await initializeModel();
   const embedding = await extractor(text, { pooling: "mean", normalize: true });
   return embedding.data;
 }

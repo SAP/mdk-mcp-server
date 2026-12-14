@@ -1880,36 +1880,50 @@ export default async function run(_options = {}) {
 
   const schemaPath = path.join(projectRoot, "res/schemas");
 
-  // Check if embeddings exist for the version, if not initialize the configured version
-  const embeddingsDir = path.join(projectRoot, "build/embeddings");
-  if (!fs.existsSync(embeddingsDir)) {
-    fs.mkdirSync(embeddingsDir, { recursive: true });
-  }
+  // Try to initialize embeddings, but don't fail if the model can't be loaded
+  // The server will continue without semantic search capabilities
+  try {
+    const embeddingsDir = path.join(projectRoot, "build/embeddings");
+    if (!fs.existsSync(embeddingsDir)) {
+      fs.mkdirSync(embeddingsDir, { recursive: true });
+    }
 
-  const versionEmbeddingPath = path.join(
-    embeddingsDir,
-    `schema-chunks-${serverConfig.schemaVersion}.bin`
-  );
-
-  if (!fs.existsSync(versionEmbeddingPath)) {
-    console.error(
-      `[MDK MCP Server] Initializing schema embeddings for version ${serverConfig.schemaVersion}...`
+    const versionEmbeddingPath = path.join(
+      embeddingsDir,
+      `schema-chunks-${serverConfig.schemaVersion}.bin`
     );
-    await retrieveAndStore(schemaPath, serverConfig.schemaVersion);
-    console.error(
-      "[MDK MCP Server] Schema embeddings initialized successfully"
-    );
-  } else {
-    console.error("[MDK MCP Server] Using existing schema embeddings");
-  }
 
-  const rulembeddingPath = path.join(embeddingsDir, `rule-chunks.bin`);
-  if (!fs.existsSync(rulembeddingPath)) {
-    console.error("[MDK MCP Server] Initializing rule embeddings...");
-    await retrieveAndStoreRule(path.join(projectRoot, "res/templates/Rule"));
-    console.error("[MDK MCP Server] Rule embeddings initialized successfully");
-  } else {
-    console.error("[MDK MCP Server] Using existing rule embeddings");
+    if (!fs.existsSync(versionEmbeddingPath)) {
+      console.error(
+        `[MDK MCP Server] Initializing schema embeddings for version ${serverConfig.schemaVersion}...`
+      );
+      await retrieveAndStore(schemaPath, serverConfig.schemaVersion);
+      console.error(
+        "[MDK MCP Server] Schema embeddings initialized successfully"
+      );
+    } else {
+      console.error("[MDK MCP Server] Using existing schema embeddings");
+    }
+
+    const rulembeddingPath = path.join(embeddingsDir, `rule-chunks.bin`);
+    if (!fs.existsSync(rulembeddingPath)) {
+      console.error("[MDK MCP Server] Initializing rule embeddings...");
+      await retrieveAndStoreRule(path.join(projectRoot, "res/templates/Rule"));
+      console.error("[MDK MCP Server] Rule embeddings initialized successfully");
+    } else {
+      console.error("[MDK MCP Server] Using existing rule embeddings");
+    }
+  } catch (error) {
+    console.error(
+      "[MDK MCP Server] Warning: Failed to initialize embeddings. Semantic search will be unavailable."
+    );
+    console.error(
+      `[MDK MCP Server] Error: ${error instanceof Error ? error.message : String(error)}`
+    );
+    console.error(
+      "[MDK MCP Server] To resolve: Set MDK_LOCAL_MODEL_PATH to a local model directory, or MDK_DISABLE_EMBEDDINGS=true"
+    );
+    // Continue server startup - non-search tools will still work
   }
 
   [filenameList, contentList] = getDocuments(serverConfig.schemaVersion);
