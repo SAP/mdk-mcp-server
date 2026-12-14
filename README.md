@@ -15,6 +15,7 @@ Some of SAP’s larger and complex mobile apps are built using MDK. An example i
 ## Table of Contents
 
 - [Setup](#setup)
+- [Troubleshooting](#troubleshooting)
 - [Available Tools](#available-tools)
 - [Ingesting GitHub Knowledge (Advanced)](#ingesting-github-knowledge-advanced)
 - [Offline OData Querying (Advanced)](#offline-odata-querying-advanced)
@@ -246,6 +247,92 @@ If you're on an Intel Mac, you may need to:
     - Generate onboarding QR code.
     - Explain specific properties.
     - Find information about control properties or any aspect of the documentation.
+
+## Troubleshooting
+
+### Corporate Proxy / Hugging Face Blocked
+
+**Problem:** On first startup, the server downloads the `Xenova/all-MiniLM-L6-v2` embedding model from huggingface.co to enable semantic search. If huggingface.co is blocked by your corporate proxy (e.g., Zscaler), the download fails and the server may fail to start.
+
+**Impact:** Semantic search in `mdk-docs search` and `mdk-docs search-samples` will be unavailable. Other tools (`mdk-create`, `mdk-gen`, `mdk-manage`, exact component/property lookups in `mdk-docs`) continue to work normally.
+
+**Solutions:**
+
+#### Option 1: Disable Embeddings (Quickest)
+
+Set an environment variable to disable semantic search entirely:
+
+```bash
+export MDK_DISABLE_EMBEDDINGS=true
+```
+
+Then configure your MCP client:
+
+```json
+{
+  "mcpServers": {
+    "mdk-mcp": {
+      "type": "stdio",
+      "command": "mdk-mcp",
+      "args": ["--schema-version", "26.9"],
+      "env": {
+        "MDK_DISABLE_EMBEDDINGS": "true"
+      }
+    }
+  }
+}
+```
+
+The server will start successfully and all non-search tools will work.
+
+#### Option 2: Use a Local Model Path
+
+Download the model files manually and point the server to them:
+
+1. On a machine with internet access, download the model:
+   ```bash
+   git clone https://huggingface.co/Xenova/all-MiniLM-L6-v2
+   ```
+
+2. Copy the `all-MiniLM-L6-v2` folder to your development machine
+
+3. Configure the local model path:
+   ```json
+   {
+     "mcpServers": {
+       "mdk-mcp": {
+         "type": "stdio",
+         "command": "mdk-mcp",
+         "args": ["--schema-version", "26.9"],
+         "env": {
+           "MDK_LOCAL_MODEL_PATH": "/path/to/all-MiniLM-L6-v2"
+         }
+       }
+     }
+   }
+   ```
+
+#### Option 3: Allow Remote Models (If Proxy Permits)
+
+If your proxy allows specific allowlisting:
+
+1. Request your IT team to allowlist: `huggingface.co`, `cdn-lfs.huggingface.co`
+2. The model will be downloaded automatically on first run
+
+**Model Cache Location:**
+
+By default, models are cached in:
+- **macOS/Linux:** `~/.cache/huggingface/transformers/`
+- **Windows:** `%USERPROFILE%\.cache\huggingface\transformers\`
+
+Once downloaded, the model is reused across server restarts.
+
+**Environment Variables:**
+
+- `MDK_DISABLE_EMBEDDINGS`: Set to `"true"` to disable semantic search
+- `MDK_LOCAL_MODEL_PATH`: Path to a local model directory
+- `MDK_ALLOW_REMOTE_MODELS`: Set to `"false"` to block remote downloads (default: `"true"`)
+
 
 ## Available Tools
 
