@@ -637,8 +637,12 @@ export function validateToolArguments(
       break;
 
     case "mdk-fetch-mobile-metadata":
-      validatedArgs.folderRootPath = ValidationSchemas.folderRootPath.parse(
-        args.folderRootPath
+      // Security: Use validateSecurePath to enforce workspace confinement
+      // CWE-22: Path Traversal - prevent writing .service.metadata to system directories
+      // CWE-1220: Insufficient Granularity of Access Control
+      // This file is later trusted as project configuration by mdk-create/mdk-manage
+      validatedArgs.folderRootPath = validateSecurePath(
+        String(args.folderRootPath)
       );
       validatedArgs.appId = ValidationSchemas.mobileAppId.parse(args.appId);
       validatedArgs.destination = ValidationSchemas.destinationName.parse(
