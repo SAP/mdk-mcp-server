@@ -75,6 +75,22 @@ const server = new Server(
 );
 
 /**
+ * Helper function to create error responses with proper isError flag
+ * Per MCP specification, tool execution errors should set isError: true
+ */
+function errorResult(message: string) {
+  return {
+    content: [
+      {
+        type: "text" as const,
+        text: message,
+      },
+    ],
+    isError: true,
+  };
+}
+
+/**
  * Handler that lists available tools.
  */
 server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -483,14 +499,9 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
 
         // Validate: 'base' template only for project scope
         if (templateType === "base" && scope === "entity") {
-          return {
-            content: [
-              {
-                type: "text",
-                text: "Error: 'base' template is only valid for project scope, not entity scope.",
-              },
-            ],
-          };
+          return errorResult(
+            "Error: 'base' template is only valid for project scope, not entity scope."
+          );
         }
 
         const isEntity = scope === "entity";
@@ -532,14 +543,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
             ? `Error: Unable to read service metadata. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists and corresponding .XML file in Services folder.`
             : `Error: Unable to read service metadata from .service.metadata file in project root ${projectPath}. Please make sure the file exists and is a valid JSON file.`;
 
-          return {
-            content: [
-              {
-                type: "text",
-                text: errorMsg,
-              },
-            ],
-          };
+          return errorResult(errorMsg);
         }
 
         const resultText = runCommand(script);
@@ -555,15 +559,9 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
         };
       } catch (error) {
         console.error(`MDK create operation failed:`, error);
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: error instanceof Error ? error.toString() : String(error),
-            },
-          ],
-        };
+        return errorResult(
+          error instanceof Error ? error.toString() : String(error)
+        );
       }
     }
 
@@ -631,14 +629,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
               const errorMsg =
                 error instanceof Error ? error.message : String(error);
               console.error(`Error generating i18n files: ${errorMsg}`);
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: `Error: ${errorMsg}`,
-                  },
-                ],
-              };
+              return errorResult(`Error: ${errorMsg}`);
             }
           }
 
@@ -685,14 +676,9 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                 oDataEntitySets
               );
               if (!serviceResult) {
-                return {
-                  content: [
-                    {
-                      type: "text",
-                      text: `Error: Unable to read service metadata. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists and corresponding .XML file in Services folder.`,
-                    },
-                  ],
-                };
+                return errorResult(
+                  `Error: Unable to read service metadata. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists and corresponding .XML file in Services folder.`
+                );
               }
 
               const SERVICE_DATA = serviceResult.serviceData;
@@ -799,14 +785,9 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
               oDataEntitySets
             );
             if (!serviceResult) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: `Error: Unable to read service metadata. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists and corresponding .XML file in Services folder.`,
-                  },
-                ],
-              };
+              return errorResult(
+                `Error: Unable to read service metadata. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists and corresponding .XML file in Services folder.`
+              );
             }
 
             const SERVICE_DATA = serviceResult.serviceData;
@@ -1033,27 +1014,17 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
             const rawMobileServiceAppName =
               await getMobileServiceAppNameWithFallback(projectPath);
             if (!rawMobileServiceAppName) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: `Error: Unable to read mobile service app name. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists.`,
-                  },
-                ],
-              };
+              return errorResult(
+                `Error: Unable to read mobile service app name. Please make sure either .service.metadata file exists in project root ${projectPath}, or .project.json file exists.`
+              );
             }
 
             // Configuration constants
             const mobileServiceAppName = rawMobileServiceAppName;
             if (!APP_ID_REGEX.test(mobileServiceAppName)) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: `Error: Mobile service app name "${mobileServiceAppName}" contains invalid characters. Only alphanumeric characters, dots, underscores, and hyphens are allowed.`,
-                  },
-                ],
-              };
+              return errorResult(
+                `Error: Mobile service app name "${mobileServiceAppName}" contains invalid characters. Only alphanumeric characters, dots, underscores, and hyphens are allowed.`
+              );
             }
             const CONFIG = {
               projectPath: projectPath,
@@ -1236,14 +1207,9 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
               }
             }
 
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: `Error: MDK tools not found. Please ensure @sap/mdk-tools is installed.`,
-                },
-              ],
-            };
+            return errorResult(
+              `Error: MDK tools not found. Please ensure @sap/mdk-tools is installed.`
+            );
           }
 
           case "migrate": {
@@ -1274,14 +1240,9 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
 
             // Check if QR code exists
             if (!fs.existsSync(qrCodePath)) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: `QR code not found at ${qrCodePath}. Please deploy the project first to generate a QR code.`,
-                  },
-                ],
-              };
+              return errorResult(
+                `QR code not found at ${qrCodePath}. Please deploy the project first to generate a QR code.`
+              );
             }
 
             return {
@@ -1369,51 +1330,31 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
         try {
           // Additional validation: Check if path exists and is accessible
           if (!fs.existsSync(folderPath)) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: `Error: The specified project path does not exist: ${folderPath}`,
-                },
-              ],
-            };
+            return errorResult(
+              `Error: The specified project path does not exist: ${folderPath}`
+            );
           }
 
           if (!fs.lstatSync(folderPath).isDirectory()) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: `Error: The specified path is not a directory: ${folderPath}`,
-                },
-              ],
-            };
+            return errorResult(
+              `Error: The specified path is not a directory: ${folderPath}`
+            );
           }
 
           const schemaVersion = await getSchemaVersion(folderPath);
 
           // Check if getSchemaVersion equals serverConfig.schemaVersion, if not, return
           if (schemaVersion !== serverConfig.schemaVersion) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: `Schema version mismatch: Project schema version (${schemaVersion}) does not match server schema version (${serverConfig.schemaVersion}). Please ensure version compatibility.`,
-                },
-              ],
-            };
+            return errorResult(
+              `Schema version mismatch: Project schema version (${schemaVersion}) does not match server schema version (${serverConfig.schemaVersion}). Please ensure version compatibility.`
+            );
           }
         } catch (error) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: `Error validating project path: ${
-                  error instanceof Error ? error.message : String(error)
-                }`,
-              },
-            ],
-          };
+          return errorResult(
+            `Error validating project path: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
         }
 
         // Handle different operations
@@ -1684,40 +1625,23 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                 errorMsg.includes("ENOENT") ||
                 errorMsg.includes("not found")
               ) {
-                return {
-                  content: [
-                    {
-                      type: "text",
-                      text: `Knowledge base not found. Please run 'npm run ingest' to populate the knowledge base with MDK samples and tutorials from GitHub.\n\nError: ${errorMsg}`,
-                    },
-                  ],
-                };
+                return errorResult(
+                  `Knowledge base not found. Please run 'npm run ingest' to populate the knowledge base with MDK samples and tutorials from GitHub.\n\nError: ${errorMsg}`
+                );
               }
               throw error;
             }
           }
 
           default: {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: `Unknown documentation operation: ${operation}`,
-                },
-              ],
-            };
+            return errorResult(`Unknown documentation operation: ${operation}`);
           }
         }
       } catch (error) {
         console.error(`MDK documentation operation failed:`, error);
-        return {
-          content: [
-            {
-              type: "text",
-              text: error instanceof Error ? error.toString() : String(error),
-            },
-          ],
-        };
+        return errorResult(
+          error instanceof Error ? error.toString() : String(error)
+        );
       }
     }
 
@@ -1725,14 +1649,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
       try {
         // Check if CF is logged in
         if (!isCFLoggedIn()) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: getCFAuthErrorMessage(),
-              },
-            ],
-          };
+          return errorResult(getCFAuthErrorMessage());
         }
 
         // Validate all arguments
@@ -1826,24 +1743,12 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
           errorMessage.toLowerCase().includes("401")
         ) {
           // This is a CF auth error - return the enhanced auth message
-          return {
-            content: [
-              {
-                type: "text",
-                text: getCFAuthErrorMessage(),
-              },
-            ],
-          };
+          return errorResult(getCFAuthErrorMessage());
         }
 
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Failed to fetch and save Mobile Services metadata: ${errorMessage}`,
-            },
-          ],
-        };
+        return errorResult(
+          `Failed to fetch and save Mobile Services metadata: ${errorMessage}`
+        );
       }
     }
 
