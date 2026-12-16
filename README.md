@@ -414,6 +414,24 @@ To avoid GitHub API rate limits, create a personal access token:
    ```bash
    export GITHUB_TOKEN="ghp_your_token_here"
    ```
+   Or create a `.env` file (never commit this file!):
+   ```bash
+   cp .env.example .env
+   # Edit .env and add your token
+   ```
+
+#### Security Best Practices
+
+- ✅ **DO** use minimal permissions: `public_repo` scope only
+- ✅ **DO** set token expiration (90 days or less recommended)
+- ✅ **DO** keep `.env` file local (it's in `.gitignore`)
+- ✅ **DO** use different tokens for different machines
+- ❌ **DON'T** commit `.env` file to git
+- ❌ **DON'T** share your token with others
+- ❌ **DON'T** use tokens with write permissions
+- ❌ **DON'T** store tokens in source code
+
+> **Note**: Tokens in `.env` files are stored as plaintext on your local machine. This is standard practice for development tools (same as npm, AWS CLI, etc.). The `.env` file is excluded from git via `.gitignore`, so tokens are never committed to the repository.
 
 ### Ingestion Output
 
