@@ -1909,7 +1909,9 @@ export default async function run(_options = {}) {
     if (!fs.existsSync(rulembeddingPath)) {
       console.error("[MDK MCP Server] Initializing rule embeddings...");
       await retrieveAndStoreRule(path.join(projectRoot, "res/templates/Rule"));
-      console.error("[MDK MCP Server] Rule embeddings initialized successfully");
+      console.error(
+        "[MDK MCP Server] Rule embeddings initialized successfully"
+      );
     } else {
       console.error("[MDK MCP Server] Using existing rule embeddings");
     }

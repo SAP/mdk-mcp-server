@@ -211,8 +211,9 @@ function isValidSAPLandscape(host: string): boolean {
 
   // Check if host ends with any allowed domain (for subregions)
   // e.g., "eu10-004.hana.ondemand.com" should match "hana.ondemand.com"
-  return SAP_CF_ALLOWED_DOMAINS.some(allowedDomain =>
-    host === allowedDomain || host.endsWith(`.${allowedDomain}`)
+  return SAP_CF_ALLOWED_DOMAINS.some(
+    allowedDomain =>
+      host === allowedDomain || host.endsWith(`.${allowedDomain}`)
   );
 }
 
@@ -268,8 +269,8 @@ export function getMobileServicesAdminAPI(
     );
     throw new Error(
       `Security: CF target '${config.Target}' is not a recognized SAP BTP landscape. ` +
-      `Refusing to send credentials to '${host}'. ` +
-      `If this is a legitimate SAP landscape, please report this issue.`
+        `Refusing to send credentials to '${host}'. ` +
+        `If this is a legitimate SAP landscape, please report this issue.`
     );
   }
 
