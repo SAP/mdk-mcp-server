@@ -162,6 +162,61 @@ export function isCFLoggedIn(): boolean {
 }
 
 /**
+ * Allowlist of legitimate SAP Cloud Foundry landscape domains
+ * This prevents SSRF attacks where an attacker manipulates ~/.cf/config.json
+ * to point at an attacker-controlled domain, causing OAuth tokens to be leaked.
+ *
+ * CWE-918: Server-Side Request Forgery (SSRF)
+ * CWE-522: Insufficiently Protected Credentials
+ */
+const SAP_CF_ALLOWED_DOMAINS = [
+  // SAP BTP Cloud Foundry landscapes
+  "sap.hana.ondemand.com", // Canary and production
+  "hana.ondemand.com", // Legacy format
+
+  // Regional SAP BTP landscapes
+  "eu10.hana.ondemand.com",
+  "eu11.hana.ondemand.com",
+  "eu20.hana.ondemand.com",
+  "eu30.hana.ondemand.com",
+  "us10.hana.ondemand.com",
+  "us20.hana.ondemand.com",
+  "us21.hana.ondemand.com",
+  "us30.hana.ondemand.com",
+  "ap10.hana.ondemand.com",
+  "ap11.hana.ondemand.com",
+  "ap12.hana.ondemand.com",
+  "ap20.hana.ondemand.com",
+  "ap21.hana.ondemand.com",
+  "br10.hana.ondemand.com",
+  "ca10.hana.ondemand.com",
+  "jp10.hana.ondemand.com",
+  "jp20.hana.ondemand.com",
+  "in30.hana.ondemand.com",
+  "ch20.hana.ondemand.com",
+  "ae20.hana.ondemand.com",
+  "sa30.hana.ondemand.com",
+];
+
+/**
+ * Validate that a CF API host is from a legitimate SAP BTP landscape
+ * @param host The extracted host from CF target (e.g., "eu10.hana.ondemand.com")
+ * @returns true if host is in the SAP allowlist, false otherwise
+ */
+function isValidSAPLandscape(host: string): boolean {
+  // Exact match against allowlist
+  if (SAP_CF_ALLOWED_DOMAINS.includes(host)) {
+    return true;
+  }
+
+  // Check if host ends with any allowed domain (for subregions)
+  // e.g., "eu10-004.hana.ondemand.com" should match "hana.ondemand.com"
+  return SAP_CF_ALLOWED_DOMAINS.some(allowedDomain =>
+    host === allowedDomain || host.endsWith(`.${allowedDomain}`)
+  );
+}
+
+/**
  * Get Mobile Services Admin API URL from CF configuration
  * @param landscapeType Mobile Services landscape type
  * @returns Admin API URL or null if CF not logged in
@@ -200,6 +255,23 @@ export function getMobileServicesAdminAPI(
 
   // Remove trailing slash if present
   host = host.replace(/\/$/, "");
+
+  // Security: Validate that the host is a legitimate SAP BTP landscape
+  // This prevents SSRF attacks where an attacker manipulates ~/.cf/config.json
+  // to cause OAuth tokens to be sent to attacker-controlled domains
+  if (!isValidSAPLandscape(host)) {
+    console.error(
+      `[Security] Rejected CF target host '${host}' - not in SAP BTP landscape allowlist`
+    );
+    console.error(
+      `[Security] This prevents sending OAuth tokens to potentially malicious domains`
+    );
+    throw new Error(
+      `Security: CF target '${config.Target}' is not a recognized SAP BTP landscape. ` +
+      `Refusing to send credentials to '${host}'. ` +
+      `If this is a legitimate SAP landscape, please report this issue.`
+    );
+  }
 
   // Build admin API URL
   const subdomain =
