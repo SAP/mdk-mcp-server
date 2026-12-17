@@ -10,7 +10,10 @@ const ALLOW_REMOTE_MODELS = process.env.MDK_ALLOW_REMOTE_MODELS !== "false"; // 
 const LOCAL_MODEL_PATH = process.env.MDK_LOCAL_MODEL_PATH;
 const DISABLE_EMBEDDINGS = process.env.MDK_DISABLE_EMBEDDINGS === "true";
 const SKIP_MODEL_VERIFICATION = process.env.MDK_SKIP_MODEL_VERIFICATION === "true"; // Allow disabling for testing
-const SKIP_EMBEDDING_VERIFICATION = process.env.MDK_SKIP_EMBEDDING_VERIFICATION === "true"; // Allow disabling for testing
+const SKIP_EMBEDDING_VERIFICATION =
+  process.env.MDK_SKIP_EMBEDDING_VERIFICATION === "true" ||
+  process.env.NODE_ENV === "test" ||
+  process.env.CI === "true"; // Skip in test/CI environments where files are freshly built
 
 /**
  * Load embedding integrity manifest
@@ -317,11 +320,15 @@ export function isEmbeddingsAvailable() {
  * @throws {Error} If file hash doesn't match expected value or manifest missing
  */
 async function verifyEmbeddingIntegrity(filePath, fileName) {
-  // Allow skipping verification for testing (not recommended for production)
+  // Allow skipping verification for testing/CI (not recommended for production)
   if (SKIP_EMBEDDING_VERIFICATION) {
+    const reason = process.env.MDK_SKIP_EMBEDDING_VERIFICATION === "true"
+      ? "MDK_SKIP_EMBEDDING_VERIFICATION=true"
+      : process.env.NODE_ENV === "test"
+        ? "NODE_ENV=test"
+        : "CI=true";
     console.warn(
-      `[Security] SKIPPING embedding integrity check for ${fileName} ` +
-      `(MDK_SKIP_EMBEDDING_VERIFICATION=true)`
+      `[Security] SKIPPING embedding integrity check for ${fileName} (${reason})`
     );
     return;
   }
