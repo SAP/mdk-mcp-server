@@ -60,7 +60,33 @@ export function getCapProjectName(projectPath: string): string {
   if (fs.existsSync(packageJsonPath)) {
     try {
       const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
-      return packageJson.name || path.basename(projectPath);
+      const projectName = packageJson.name || path.basename(projectPath);
+
+      // Security: CWE-78, CWE-88 - Validate project name to prevent command injection
+      // The project name is used in path construction and later interpolated into shell commands
+
+      // Reject control characters, newlines, and shell metacharacters
+      // Let getCapMdkConfig handle the actual error throwing for consistency
+      if (/[\x00-\x1F\x7F\n\r:;&|`$(){}[\]<>\\'"!*?~]/.test(projectName)) {
+        console.error(
+          `[Security] Invalid project name in ${packageJsonPath}: contains dangerous characters`
+        );
+        // Return the name as-is so getCapMdkConfig can validate and throw appropriate error
+        return projectName;
+      }
+
+      // Enforce strict character set for npm package names used in paths
+      // Allow: @scope/name format, lowercase, digits, hyphens, dots, underscores
+      // This is more restrictive than npm (which allows uppercase in scopes) for safety
+      if (!/^@?[a-z0-9._-]+(?:\/[a-z0-9._-]+)?$/.test(projectName)) {
+        console.error(
+          `[Security] Invalid project name in ${packageJsonPath}: must match npm package name format`
+        );
+        // Return the name as-is so getCapMdkConfig can validate and throw appropriate error
+        return projectName;
+      }
+
+      return projectName;
     } catch (error) {
       console.error("Error reading project name:", error);
     }
@@ -300,18 +326,59 @@ export async function getCapMdkConfig(
     };
   }
 
+  // Security: Validate project name before using it in paths (CWE-22, CWE-73)
+  // Prevent path traversal via crafted package.json name
+  if (!projectName || typeof projectName !== "string") {
+    throw new Error(
+      "Invalid CAP project: package.json name is missing or not a string"
+    );
+  }
+
+  // Reject dangerous characters that could enable path traversal
+  const dangerousChars = /[./\\:*?"<>|]/;
+  if (dangerousChars.test(projectName)) {
+    throw new Error(
+      `Invalid CAP project name "${projectName}": contains dangerous characters. ` +
+        `Project names cannot contain: . / \\ : * ? " < > |`
+    );
+  }
+
+  // Reject path traversal sequences
+  if (projectName.includes("..") || projectName === ".") {
+    throw new Error(
+      `Invalid CAP project name "${projectName}": contains path traversal sequences`
+    );
+  }
+
+  // Reject names that are too long (prevent buffer overflow / filesystem issues)
+  if (projectName.length > 200) {
+    throw new Error(
+      `Invalid CAP project name "${projectName}": name exceeds 200 characters`
+    );
+  }
+
+  // Reject names starting with - or @ (npm package naming concerns)
+  if (projectName.startsWith("-") || projectName.startsWith("@")) {
+    throw new Error(
+      `Invalid CAP project name "${projectName}": cannot start with - or @`
+    );
+  }
+
   // For CAP projects, MDK project goes in app/ subfolder
   // Replace hyphens with underscores in the project name
   const normalizedProjectName = projectName.replace(/-/g, "_");
   const mdkProjectName = `${normalizedProjectName}_mdk`;
   const mdkProjectPath = path.join(projectPath, "app", mdkProjectName);
 
-  // Ensure the resolved path stays within the CAP project boundary
+  // Security: Defense in depth - ensure the resolved path stays within the CAP project boundary
+  // This catches any edge cases that might slip through the input validation above
   const resolvedProjectPath = path.resolve(projectPath);
   const resolvedMdkPath = path.resolve(mdkProjectPath);
   if (!resolvedMdkPath.startsWith(resolvedProjectPath + path.sep)) {
     throw new Error(
-      `Invalid CAP project name "${projectName}": resolves outside the project directory`
+      `Security violation: CAP project name "${projectName}" resolves outside the project directory. ` +
+        `Expected within: ${resolvedProjectPath}, ` +
+        `Resolved to: ${resolvedMdkPath}`
     );
   }
 

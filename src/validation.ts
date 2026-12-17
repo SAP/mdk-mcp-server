@@ -57,6 +57,175 @@ export const APP_ID_REGEX = /^[a-zA-Z0-9._-]+$/;
 export const EXTERNALS_REGEX = /^[@a-zA-Z0-9/_-]+$/;
 export const RELATIVE_URL_REGEX = /^[a-zA-Z0-9/_.-]+$/;
 
+/**
+ * Validate that a file path is safe to read (no symlink escape)
+ *
+ * Security: CWE-59 (Improper Link Resolution Before File Access)
+ *           CWE-22 (Path Traversal)
+ *
+ * Problem: fs.readFileSync() follows symlinks. An attacker can create a symlink
+ * in their project pointing to sensitive files (SSH keys, credentials, /etc/passwd).
+ * When the tool reads the symlink, it leaks the target file's content.
+ *
+ * Solution: Check if the path is a symlink. If it is, resolve the target and
+ * validate it's within allowed workspace boundaries.
+ *
+ * @param filePath - Absolute path to file to validate
+ * @param workspaceRoot - Workspace root that file must be within
+ * @returns Validated absolute path (throws on violation)
+ * @throws Error if file is a dangerous symlink or outside workspace
+ */
+export function validateFileIsNotDangerousSymlink(
+  filePath: string,
+  workspaceRoot: string
+): string {
+  // Resolve to absolute paths
+  const absFilePath = path.resolve(filePath);
+  const absWorkspaceRoot = path.resolve(workspaceRoot);
+
+  // Check if file exists (use lstat which doesn't follow symlinks)
+  let stats: fs.Stats;
+  try {
+    stats = fs.lstatSync(absFilePath);
+  } catch (error) {
+    throw new Error(`File does not exist: ${filePath}`);
+  }
+
+  if (stats.isSymbolicLink()) {
+    // It's a symlink - check where it points
+    const linkTarget = fs.readlinkSync(absFilePath);
+
+    // Resolve the link target to an absolute path
+    const resolvedTarget = path.isAbsolute(linkTarget)
+      ? path.resolve(linkTarget)
+      : path.resolve(path.dirname(absFilePath), linkTarget);
+
+    // Check if the symlink target is within the workspace
+    // Use realpath to get canonical path (follows all symlinks in the chain)
+    let canonicalTarget: string;
+    try {
+      canonicalTarget = fs.realpathSync(resolvedTarget);
+    } catch (error) {
+      throw new Error(
+        `Symlink target does not exist or is inaccessible: ${resolvedTarget}. ` +
+          `Original symlink: ${filePath}. ` +
+          `This may be a broken symlink or an attempt to access a restricted file.`
+      );
+    }
+
+    const canonicalWorkspace = fs.realpathSync(absWorkspaceRoot);
+
+    // Security: Ensure symlink target is within workspace boundaries
+    if (!canonicalTarget.startsWith(canonicalWorkspace + path.sep)) {
+      throw new Error(
+        `Security violation: Symlink points outside workspace boundaries.\n` +
+          `  Symlink: ${filePath}\n` +
+          `  Points to: ${canonicalTarget}\n` +
+          `  Workspace: ${canonicalWorkspace}\n` +
+          `  This is blocked to prevent reading sensitive files (credentials, keys, /etc/passwd).`
+      );
+    }
+
+    // Symlink is safe (points within workspace)
+    console.log(
+      `[Security] Validated symlink: ${filePath} -> ${canonicalTarget}`
+    );
+    return canonicalTarget;
+  }
+
+  // Not a symlink - return the original path
+  return absFilePath;
+}
+
+/**
+ * Safely write a file without following symlinks
+ *
+ * Security: CWE-59 (Improper Link Resolution Before File Access)
+ *           CWE-73 (External Control of File Name or Path)
+ *
+ * Problem: fs.writeFileSync() follows symlinks. An attacker can plant a symlink
+ * at the target path pointing to a sensitive file (e.g., ~/.ssh/authorized_keys).
+ * When the tool writes to the symlink, it overwrites the target file.
+ *
+ * Solution: Check if the target path is a symlink. If it is a symlink pointing
+ * outside the workspace, reject the write.
+ *
+ * @param filePath - Path where file should be written
+ * @param content - Content to write
+ * @param workspaceRoot - Workspace root that file must be within
+ * @throws Error if file is a dangerous symlink
+ */
+export function safeWriteFile(
+  filePath: string,
+  content: string,
+  workspaceRoot: string
+): void {
+  const absFilePath = path.resolve(filePath);
+  const absWorkspaceRoot = path.resolve(workspaceRoot);
+
+  // Check if something exists at this path (using lstat to detect broken symlinks)
+  let stats: fs.Stats | null;
+  try {
+    stats = fs.lstatSync(absFilePath);
+  } catch (err: unknown) {
+    // File doesn't exist - safe to create
+    stats = null;
+  }
+
+  if (stats) {
+    if (stats.isSymbolicLink()) {
+      // It's a symlink - check where it points
+      const linkTarget = fs.readlinkSync(absFilePath);
+
+      // Resolve the link target to an absolute path
+      const resolvedTarget = path.isAbsolute(linkTarget)
+        ? path.resolve(linkTarget)
+        : path.resolve(path.dirname(absFilePath), linkTarget);
+
+      // Get canonical path (this handles /var -> /private/var on macOS)
+      let canonicalTarget: string;
+      try {
+        // Try to resolve - may fail if target doesn't exist yet
+        canonicalTarget = fs.realpathSync(resolvedTarget);
+      } catch {
+        // Target doesn't exist - resolve the directory portion
+        const dir = path.dirname(resolvedTarget);
+        const base = path.basename(resolvedTarget);
+        try {
+          const canonicalDir = fs.realpathSync(dir);
+          canonicalTarget = path.join(canonicalDir, base);
+        } catch {
+          // Directory also doesn't exist - use resolved path
+          canonicalTarget = resolvedTarget;
+        }
+      }
+
+      const canonicalWorkspace = fs.realpathSync(absWorkspaceRoot);
+
+      // Security: Ensure symlink target is within workspace boundaries
+      if (!canonicalTarget.startsWith(canonicalWorkspace + path.sep) &&
+          canonicalTarget !== canonicalWorkspace) {
+        throw new Error(
+          `Security violation: Cannot write to symlink pointing outside workspace.\n` +
+            `  File: ${filePath}\n` +
+            `  Symlink points to: ${canonicalTarget}\n` +
+            `  Workspace: ${canonicalWorkspace}\n` +
+            `  This is blocked to prevent overwriting sensitive files (SSH keys, system files, etc.).`
+        );
+      }
+
+      // Symlink is safe (points within workspace) - delete it and write normally
+      console.log(
+        `[Security] Removing safe symlink before write: ${filePath} -> ${canonicalTarget}`
+      );
+      fs.unlinkSync(absFilePath);
+    }
+  }
+
+  // Safe to write - either no file exists, or we removed a safe symlink
+  fs.writeFileSync(absFilePath, content, "utf-8");
+}
+
 // Define validation schemas using Zod
 export const ValidationSchemas = {
   folderRootPath: z
@@ -286,6 +455,14 @@ export const ValidationSchemas = {
     .string()
     .max(500, "Path suffix cannot exceed 500 characters")
     .regex(/^[a-zA-Z0-9._\-/]*$/, "Path suffix contains invalid characters")
+    .refine(
+      value => !value.includes(".."),
+      "Path suffix cannot contain '..' sequences (path traversal)"
+    )
+    .refine(
+      value => !value.includes("//"),
+      "Path suffix cannot contain '//' sequences"
+    )
     .default(""),
 
   cfOrg: z

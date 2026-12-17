@@ -66,10 +66,141 @@ jobs:
         with:
           tag: 'v${{ steps.package-version.outputs.current-version }}'
           body: '${{ steps.parse-changelog.outputs.body }}'
-      - run: npx npm@latest publish --access public
-      - name: Download MCP Publisher
+      - run: npx npm@11.0.0 publish --access public
+      # Security: CWE-494, CWE-829 - Supply Chain Attack Prevention
+      # Pin specific version and verify checksum of mcp-publisher binary
+      # Update these values when upgrading mcp-publisher:
+      #   1. Check https://github.com/modelcontextprotocol/registry/releases for latest version
+      #   2. Download release artifacts and compute SHA-256: shasum -a 256 mcp-publisher_*
+      #   3. Update VERSION and SHA256_* variables below
+      #   4. Test in a separate branch before merging
+      - name: Download and Verify MCP Publisher
+        env:
+          MCP_PUBLISHER_VERSION: "1.8.33"  # Pin specific version instead of "latest"
+          # SHA-256 checksums for mcp-publisher v1.8.33 release artifacts
+          # Verified from https://github.com/modelcontextprotocol/registry/releases/tag/v1.8.33
+          # These must be updated when VERSION changes
+          SHA256_LINUX_AMD64: "826bc9bcb14468966d32860c3009b1f47457ada2a07315d33e7a48efebb423d2"
+          SHA256_LINUX_ARM64: "ba34bfe7f493d3cb6707818b006fba26e35660c9a5d8ba10743d87cc73e2033f"
+          SHA256_DARWIN_AMD64: "a0a5e76bde93a3eedc34c721f5263fdd1768b8d43150a863afd5adde0afef9d7"
+          SHA256_DARWIN_ARM64: "77aa3351b3d3a16423d379868cdabc723fd775ce0c4b33449d619b52df09f141"
         run: |
-          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+          set -euo pipefail
+
+          # Determine platform and architecture
+          OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+          ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+          ARTIFACT="mcp-publisher_${OS}_${ARCH}.tar.gz"
+
+          # Select expected checksum based on platform
+          case "${OS}_${ARCH}" in
+            linux_amd64)
+              EXPECTED_SHA256="${SHA256_LINUX_AMD64}"
+              ;;
+            linux_arm64)
+              EXPECTED_SHA256="${SHA256_LINUX_ARM64}"
+              ;;
+            darwin_amd64)
+              EXPECTED_SHA256="${SHA256_DARWIN_AMD64}"
+              ;;
+            darwin_arm64)
+              EXPECTED_SHA256="${SHA256_DARWIN_ARM64}"
+              ;;
+            *)
+              echo "ERROR: Unsupported platform: ${OS}_${ARCH}"
+              exit 1
+              ;;
+          esac
+
+          # Validate checksum is set (not placeholder)
+          if [[ "${EXPECTED_SHA256}" == PLACEHOLDER_* ]] || [[ -z "${EXPECTED_SHA256}" ]]; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "🚨 SECURITY ERROR: SHA-256 checksum not configured"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "Platform: ${OS}_${ARCH}"
+            echo "Expected checksum variable is not set or is a placeholder."
+            echo ""
+            echo "To fix this, update the SHA256_* variables in the workflow:"
+            echo "  1. Download release from:"
+            echo "     https://github.com/modelcontextprotocol/registry/releases/tag/v${MCP_PUBLISHER_VERSION}"
+            echo "  2. Compute SHA-256: shasum -a 256 ${ARTIFACT}"
+            echo "  3. Update SHA256_${OS^^}_${ARCH^^} in .github/workflows/npm-publish.yml"
+            echo ""
+            echo "NEVER skip checksum verification. This prevents supply chain attacks."
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            exit 1
+          fi
+
+          echo "Downloading mcp-publisher v${MCP_PUBLISHER_VERSION} for ${OS}_${ARCH}..."
+
+          # Download to temporary file (don't pipe directly to tar)
+          TEMP_DIR=$(mktemp -d)
+          trap "rm -rf ${TEMP_DIR}" EXIT
+
+          DOWNLOAD_URL="https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/${ARTIFACT}"
+          echo "URL: ${DOWNLOAD_URL}"
+
+          # Use curl with security options:
+          # -f: fail on HTTP errors
+          # -L: follow redirects (GitHub releases redirect)
+          # -S: show errors
+          # -s: silent progress
+          # --max-time 60: timeout after 60 seconds
+          # --retry 3: retry on transient failures
+          if ! curl -fLSs --max-time 60 --retry 3 "${DOWNLOAD_URL}" -o "${TEMP_DIR}/${ARTIFACT}"; then
+            echo "ERROR: Failed to download ${ARTIFACT}"
+            echo "Check if version v${MCP_PUBLISHER_VERSION} exists at:"
+            echo "https://github.com/modelcontextprotocol/registry/releases"
+            exit 1
+          fi
+
+          # Verify SHA-256 checksum BEFORE extracting
+          echo "Verifying checksum..."
+          cd "${TEMP_DIR}"
+          echo "${EXPECTED_SHA256}  ${ARTIFACT}" > checksum.txt
+
+          if ! shasum -a 256 -c checksum.txt; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "🚨 CHECKSUM VERIFICATION FAILED 🚨"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo ""
+            echo "Downloaded file: ${ARTIFACT}"
+            echo "Expected SHA-256: ${EXPECTED_SHA256}"
+            echo "Actual SHA-256:   $(shasum -a 256 ${ARTIFACT} | cut -d' ' -f1)"
+            echo ""
+            echo "⚠️  SECURITY RISK: This may indicate:"
+            echo "  • Supply chain attack - binary was tampered with"
+            echo "  • Man-in-the-middle attack during download"
+            echo "  • Wrong version downloaded"
+            echo "  • Incorrect checksum in workflow configuration"
+            echo ""
+            echo "🔧 REMEDIATION:"
+            echo "  1. Verify the correct version is configured: v${MCP_PUBLISHER_VERSION}"
+            echo "  2. Check official checksums at:"
+            echo "     https://github.com/modelcontextprotocol/registry/releases/tag/v${MCP_PUBLISHER_VERSION}"
+            echo "  3. If checksums match official release, update workflow"
+            echo "  4. If checksums don't match, DO NOT PROCEED - investigate compromise"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            exit 1
+          fi
+
+          echo "✓ Checksum verified successfully"
+
+          # Extract and move to workspace
+          tar xzf "${ARTIFACT}"
+          chmod +x mcp-publisher
+          mv mcp-publisher "${GITHUB_WORKSPACE}/mcp-publisher"
+
+          # Verify binary is executable and shows version
+          echo "Verifying binary..."
+          cd "${GITHUB_WORKSPACE}"
+          if ! ./mcp-publisher --version 2>/dev/null | grep -q "mcp-publisher"; then
+            echo "ERROR: Binary verification failed - not a valid mcp-publisher executable"
+            exit 1
+          fi
+
+          echo "✓ mcp-publisher v${MCP_PUBLISHER_VERSION} ready"
       - name: Publish to MCP Registry
         env:
           GITHUB_TOKEN: ${{ secrets.MCP_PUBLISH_TOKEN }}

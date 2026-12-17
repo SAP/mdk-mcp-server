@@ -30,7 +30,7 @@
     "build": "npm run audit:signatures && tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\" && node -e \"require('fs').cpSync('src/lib', 'build/lib', {recursive: true})\" && node -e \"require('fs').cpSync('src/start.js', 'build/start.js')\"",
     "build:no-audit": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\" && node -e \"require('fs').cpSync('src/lib', 'build/lib', {recursive: true})\" && node -e \"require('fs').cpSync('src/start.js', 'build/start.js')\"",
     "postinstall": "node scripts/cleanup-onnx-binaries.js && node scripts/cleanup-locutus.js && node scripts/install-sharp-platforms.js",
-    "test": "node --test --test-concurrency=1 src/tests/*.test.js",
+    "test": "MDK_SKIP_MODEL_VERIFICATION=true node --test --test-concurrency=1 src/tests/*.test.js",
     "lint": "eslint \"src/**/*.ts\" --ignore-pattern \"src/**/*.d.ts\"",
     "lint:fix": "eslint \"src/**/*.ts\" --ignore-pattern \"src/**/*.d.ts\" --fix",
     "format": "prettier --write \"src/**/*.ts\"",
@@ -41,7 +41,8 @@
     "ingest": "npm run build && node build/ingest-github-knowledge.js",
     "ingest:fresh": "npm run build && node build/ingest-github-knowledge.js --no-cache",
     "ingest:no-build": "node build/ingest-github-knowledge.js",
-    "ingest:no-build:fresh": "node build/ingest-github-knowledge.js --no-cache"
+    "ingest:no-build:fresh": "node build/ingest-github-knowledge.js --no-cache",
+    "generate-embedding-hashes": "node scripts/generate-embedding-hashes.js"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
@@ -59,7 +60,7 @@
     "i18next": "27.2.13",
     "os-name": "7.0.1",
     "xml2js": "^0.6.2",
-    "yo": "^8.0.0",
+    "yo": "^7.0.1",
     "zod": "^4.1.12"
   },
   "devDependencies": {
@@ -108,6 +109,9 @@
     "pacote": "^22.0.0",
     "tmp": "^0.2.7",
     "ws": "^8.21.0",
+    "js-yaml": "^4.3.2",
+    "yo": "^7.0.1",
+    "adm-zip": "^0.6.0",
     "metro-react-native-babel-preset": "npm:@react-native/babel-preset@^0.89.0",
     "@babel/plugin-proposal-optional-catch-binding": "npm:@babel/plugin-transform-optional-catch-binding@^8.0.0",
     "@babel/plugin-proposal-nullish-coalescing-operator": "npm:@babel/plugin-transform-nullish-coalescing-operator@^8.0.0",
@@ -124,11 +128,9 @@
     "http-cache-semantics": "^4.1.1",
     "trim-newlines": "^3.0.1",
     "yargs-parser": "^22.0.0",
-    "adm-zip": "^0.6.0",
     "@sigstore/core": "^4.0.1",
     "sigstore": "^5.0.0",
     "got": "^16.0.0",
-    "js-yaml": "^4.1.0",
     "simple-git": "^4.0.2"
   },
   "mdkConfig": {

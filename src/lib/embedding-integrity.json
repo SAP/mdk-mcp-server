@@ -1,0 +1,13 @@
+{
+  "generated": "2026-12-16T15:52:33.375Z",
+  "algorithm": "sha256",
+  "files": {
+    "name-chunks-26.9.bin": "232bec5e0163a53fec985754b1b4c9b10e3fa3bd2920183a273b7d39cc12630c",
+    "name-chunks-26.9.json": "8df8af9af01f40479f30343d2d76946237862b781ced0d4d5720404e86d79bdf",
+    "rule-chunks.bin": "60d4e8ff3642d233b6cf9a7869bd5f73e43428bf2bb7a53e0d3ab3da133ca839",
+    "rule-chunks.json": "2da5ad109eeae891a1e15ba4570b98e759bb85c1e3e9785cbe18dd56126d8940",
+    "schema-chunks-26.9.bin": "df251af5dfe9ec14bc11d4dae8846dfa4d0142d787eb8c0aa3abef8b516fd407",
+    "schema-chunks-26.9.json": "ad750f853ffc28a51c78ea04c7a068de39276e42fa1cf53c768903f63564e0d0"
+  },
+  "_note": "This file contains SHA-256 hashes of embedding database files. Any modification to these files will be detected and rejected. To regenerate: npm run generate-embedding-hashes"
+}

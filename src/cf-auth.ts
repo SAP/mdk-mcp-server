@@ -6,67 +6,86 @@ import { execSync } from "child_process";
 /**
  * Security: Resolve cf binary to a trusted absolute path
  * Only accepts cf binaries from system directories to prevent PATH injection
+ *
+ * CWE-426: Untrusted Search Path
+ * CWE-427: Uncontrolled Search Path Element
+ * CWE-78: OS Command Injection
+ *
+ * Fix: Never use "which" or "command -v" as they can be hijacked via PATH.
+ * Only search predefined trusted directories directly.
  */
 function resolveCFBinary(): string {
+  const binaryName = process.platform === "win32" ? "cf.exe" : "cf";
+
   // Trusted system directories where cf should be installed
-  const trustedPaths = [
-    "/usr/local/bin/cf",
-    "/usr/bin/cf",
-    "/opt/homebrew/bin/cf", // macOS Homebrew on Apple Silicon
-    "/home/linuxbrew/.linuxbrew/bin/cf", // Linux Homebrew
+  // Order matters: check most specific/secure locations first
+  const trustedDirs = [
+    "/usr/local/bin",
+    "/usr/bin",
+    "/opt/homebrew/bin",              // macOS Homebrew on Apple Silicon
+    "/opt/local/bin",                 // macOS MacPorts
+    "/home/linuxbrew/.linuxbrew/bin", // Linux Homebrew
+    "/snap/bin",                      // Linux Snap
   ];
 
-  // On Windows, also check common installation paths
+  // On Windows, check common installation paths
   if (process.platform === "win32") {
-    trustedPaths.push(
-      "C:\\Program Files\\Cloud Foundry\\cf.exe",
-      "C:\\Program Files (x86)\\Cloud Foundry\\cf.exe"
+    trustedDirs.push(
+      "C:\\Program Files\\Cloud Foundry",
+      "C:\\Program Files (x86)\\Cloud Foundry"
     );
   }
 
-  // Check trusted paths first
-  for (const trustedPath of trustedPaths) {
-    if (fs.existsSync(trustedPath)) {
-      return trustedPath;
-    }
-  }
+  // Search trusted directories directly (never use PATH)
+  for (const dir of trustedDirs) {
+    const candidatePath = path.join(dir, binaryName);
 
-  // If not in trusted paths, try to resolve via PATH and validate
-  try {
-    const resolvedPath = execSync("which cf 2>/dev/null || command -v cf", {
-      encoding: "utf8",
-      stdio: "pipe",
-    }).trim();
+    try {
+      if (fs.existsSync(candidatePath)) {
+        const stats = fs.statSync(candidatePath);
 
-    if (resolvedPath && fs.existsSync(resolvedPath)) {
-      // Validate that the resolved path is in a system directory
-      const absolutePath = fs.realpathSync(resolvedPath);
+        // Verify it's a regular file, not a directory
+        if (stats.isFile()) {
+          // On Unix, verify executable permissions
+          if (process.platform !== "win32" && (stats.mode & 0o111) === 0) {
+            continue; // Not executable
+          }
 
-      // Only accept paths in system directories, not in user writable locations
-      const isInSystemDir =
-        absolutePath.startsWith("/usr/") ||
-        absolutePath.startsWith("/opt/") ||
-        absolutePath.startsWith("/home/linuxbrew/") ||
-        (process.platform === "win32" &&
-          absolutePath.match(/^[A-Z]:\\Program Files/i));
+          // Resolve symlinks to get canonical path
+          const canonicalPath = fs.realpathSync(candidatePath);
 
-      if (isInSystemDir) {
-        return absolutePath;
+          // Security: Verify canonical path is still in a trusted directory
+          // (prevents symlink to attacker-controlled location)
+          const isStillTrusted = trustedDirs.some(td =>
+            canonicalPath.startsWith(td + path.sep) ||
+            canonicalPath === path.join(td, binaryName)
+          );
+
+          if (isStillTrusted) {
+            console.log(`[Security] Using validated CF CLI: ${canonicalPath}`);
+            return canonicalPath;
+          }
+
+          console.warn(
+            `[Security] CF binary at ${candidatePath} resolves to untrusted: ${canonicalPath}`
+          );
+        }
       }
-
-      console.warn(
-        `[Security] cf binary at ${absolutePath} is not in a trusted system directory`
-      );
+    } catch (error) {
+      // Permission denied or other error - skip this directory
+      continue;
     }
-  } catch {
-    // PATH resolution failed
   }
 
-  // Fallback to bare name (will rely on PATH) with a warning
-  console.warn(
-    "[Security Warning] Could not resolve cf binary to a trusted path. Using PATH resolution."
+  // CF CLI not found in any trusted location
+  throw new Error(
+    "CF CLI not found in trusted system directories.\n" +
+    "Please install CF CLI:\n" +
+    "  - macOS: brew install cloudfoundry/tap/cf-cli@8\n" +
+    "  - Linux: Use your package manager or download from https://github.com/cloudfoundry/cli/releases\n" +
+    "  - Windows: Download from https://github.com/cloudfoundry/cli/releases\n" +
+    `Searched directories: ${trustedDirs.join(", ")}`
   );
-  return "cf";
 }
 
 // Cache the resolved cf binary path to avoid repeated resolution
