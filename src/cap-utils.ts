@@ -67,6 +67,7 @@ export function getCapProjectName(projectPath: string): string {
 
       // Reject control characters, newlines, and shell metacharacters
       // Let getCapMdkConfig handle the actual error throwing for consistency
+      // eslint-disable-next-line no-control-regex
       if (/[\x00-\x1F\x7F\n\r:;&|`$(){}[\]<>\\'"!*?~]/.test(projectName)) {
         console.error(
           `[Security] Invalid project name in ${packageJsonPath}: contains dangerous characters`

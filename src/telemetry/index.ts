@@ -216,7 +216,7 @@ export abstract class TelemetryHelper {
         // Note: The field is still called 'appPath' for API compatibility,
         // but the value is a hash, not the actual path
         telemetryContext = { appPath: `hash:${hash}` };
-      } catch (error) {
+      } catch {
         // If hashing fails, send without any path information
         telemetryContext = undefined;
       }

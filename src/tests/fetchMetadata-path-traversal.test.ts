@@ -11,9 +11,8 @@ test("fetchMetadata path traversal prevention", async t => {
   await t.test("should reject '..' sequences in pathSuffix", async () => {
     // We can't easily test the full fetchMetadata without mocking axios,
     // but we can test that the validation happens by checking the error
-    const { MobileServicesClient } = await import(
-      "../mobile-services-client.js"
-    );
+    const { MobileServicesClient } =
+      await import("../mobile-services-client.js");
 
     const client = new MobileServicesClient(
       "https://example.com",
@@ -38,9 +37,8 @@ test("fetchMetadata path traversal prevention", async t => {
   await t.test(
     "should reject multiple level path traversal attempts",
     async () => {
-      const { MobileServicesClient } = await import(
-        "../mobile-services-client.js"
-      );
+      const { MobileServicesClient } =
+        await import("../mobile-services-client.js");
 
       const client = new MobileServicesClient(
         "https://example.com",
@@ -64,9 +62,8 @@ test("fetchMetadata path traversal prevention", async t => {
   );
 
   await t.test("should reject '//' sequences in pathSuffix", async () => {
-    const { MobileServicesClient } = await import(
-      "../mobile-services-client.js"
-    );
+    const { MobileServicesClient } =
+      await import("../mobile-services-client.js");
 
     const client = new MobileServicesClient(
       "https://example.com",
@@ -89,9 +86,8 @@ test("fetchMetadata path traversal prevention", async t => {
   });
 
   await t.test("should reject invalid destination URLs", async () => {
-    const { MobileServicesClient } = await import(
-      "../mobile-services-client.js"
-    );
+    const { MobileServicesClient } =
+      await import("../mobile-services-client.js");
 
     const client = new MobileServicesClient(
       "https://example.com",

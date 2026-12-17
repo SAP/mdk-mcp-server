@@ -145,16 +145,17 @@ if (isMainModule) {
         // Process arguments are visible to all users via ps/procfs and persist in shell history
         console.error(
           "\n⚠️  SECURITY WARNING: Do not pass GitHub tokens via command line arguments!\n" +
-          "   Command line arguments are visible to all users on the system via 'ps aux'\n" +
-          "   and are saved in your shell history.\n\n" +
-          "   Use the GITHUB_TOKEN environment variable instead:\n" +
-          "     export GITHUB_TOKEN='ghp_...'\n" +
-          "     node build/ingest-github-knowledge.js\n\n" +
-          "   Or use a .env file in the project root:\n" +
-          "     echo 'GITHUB_TOKEN=ghp_...' > .env\n" +
-          "     node build/ingest-github-knowledge.js\n"
+            "   Command line arguments are visible to all users on the system via 'ps aux'\n" +
+            "   and are saved in your shell history.\n\n" +
+            "   Use the GITHUB_TOKEN environment variable instead:\n" +
+            "     export GITHUB_TOKEN='ghp_...'\n" +
+            "     node build/ingest-github-knowledge.js\n\n" +
+            "   Or use a .env file in the project root:\n" +
+            "     echo 'GITHUB_TOKEN=ghp_...' > .env\n" +
+            "     node build/ingest-github-knowledge.js\n"
         );
         process.exit(1);
+      // eslint-disable-next-line no-fallthrough
       case "--vector-db":
         options.vectorDbPath = args[++i];
         break;

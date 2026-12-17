@@ -22,10 +22,10 @@ function resolveCFBinary(): string {
   const trustedDirs = [
     "/usr/local/bin",
     "/usr/bin",
-    "/opt/homebrew/bin",              // macOS Homebrew on Apple Silicon
-    "/opt/local/bin",                 // macOS MacPorts
+    "/opt/homebrew/bin", // macOS Homebrew on Apple Silicon
+    "/opt/local/bin", // macOS MacPorts
     "/home/linuxbrew/.linuxbrew/bin", // Linux Homebrew
-    "/snap/bin",                      // Linux Snap
+    "/snap/bin", // Linux Snap
   ];
 
   // On Windows, check common installation paths
@@ -56,9 +56,10 @@ function resolveCFBinary(): string {
 
           // Security: Verify canonical path is still in a trusted directory
           // (prevents symlink to attacker-controlled location)
-          const isStillTrusted = trustedDirs.some(td =>
-            canonicalPath.startsWith(td + path.sep) ||
-            canonicalPath === path.join(td, binaryName)
+          const isStillTrusted = trustedDirs.some(
+            td =>
+              canonicalPath.startsWith(td + path.sep) ||
+              canonicalPath === path.join(td, binaryName)
           );
 
           if (isStillTrusted) {
@@ -71,7 +72,7 @@ function resolveCFBinary(): string {
           );
         }
       }
-    } catch (error) {
+    } catch {
       // Permission denied or other error - skip this directory
       continue;
     }
@@ -80,11 +81,11 @@ function resolveCFBinary(): string {
   // CF CLI not found in any trusted location
   throw new Error(
     "CF CLI not found in trusted system directories.\n" +
-    "Please install CF CLI:\n" +
-    "  - macOS: brew install cloudfoundry/tap/cf-cli@8\n" +
-    "  - Linux: Use your package manager or download from https://github.com/cloudfoundry/cli/releases\n" +
-    "  - Windows: Download from https://github.com/cloudfoundry/cli/releases\n" +
-    `Searched directories: ${trustedDirs.join(", ")}`
+      "Please install CF CLI:\n" +
+      "  - macOS: brew install cloudfoundry/tap/cf-cli@8\n" +
+      "  - Linux: Use your package manager or download from https://github.com/cloudfoundry/cli/releases\n" +
+      "  - Windows: Download from https://github.com/cloudfoundry/cli/releases\n" +
+      `Searched directories: ${trustedDirs.join(", ")}`
   );
 }
 

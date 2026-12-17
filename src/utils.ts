@@ -94,7 +94,9 @@ export async function sanitizeEdmxForPrompt(edmxXml: string): Promise<string> {
 
         for (const entityType of entityTypeArray) {
           const entityName = entityType.$?.Name;
-          if (!entityName) continue;
+          if (!entityName) {
+            continue;
+          }
 
           const safeEntity: {
             name: string;
@@ -134,7 +136,9 @@ export async function sanitizeEdmxForPrompt(edmxXml: string): Promise<string> {
           // Extract navigation properties (relationships)
           const navProps = entityType.NavigationProperty;
           if (navProps) {
-            const navPropArray = Array.isArray(navProps) ? navProps : [navProps];
+            const navPropArray = Array.isArray(navProps)
+              ? navProps
+              : [navProps];
 
             for (const navProp of navPropArray) {
               const navName = navProp.$?.Name;
@@ -918,14 +922,14 @@ export async function generateTemplateBasedMetadata(
               if (!cfConfig || !cfConfig.Target) {
                 console.error(
                   `[Security] Cannot generate destination URL: CF target not available. ` +
-                  `Please ensure you are logged into CF CLI with 'cf login'.`
+                    `Please ensure you are logged into CF CLI with 'cf login'.`
                 );
                 // Don't set URL - fail safe by omitting it rather than using a potentially wrong/hijackable domain
               } else {
                 // Extract landscape domain from CF API endpoint
                 // Example: "https://api.cf.us10.hana.ondemand.com" → "cfapps.us10.hana.ondemand.com"
                 const apiUrl = cfConfig.Target;
-                const apiMatch = apiUrl.match(/https?:\/\/api\.cf\.([^\/]+)/);
+                const apiMatch = apiUrl.match(/https?:\/\/api\.cf\.([^/]+)/);
 
                 if (apiMatch && apiMatch[1]) {
                   const landscape = apiMatch[1]; // e.g., "us10.hana.ondemand.com"
@@ -936,7 +940,7 @@ export async function generateTemplateBasedMetadata(
                 } else {
                   console.error(
                     `[Security] Cannot parse CF landscape from target: ${apiUrl}. ` +
-                    `Omitting destination URL to prevent route hijacking.`
+                      `Omitting destination URL to prevent route hijacking.`
                   );
                   // Don't set URL - fail safe
                 }
@@ -944,7 +948,7 @@ export async function generateTemplateBasedMetadata(
             } catch (error) {
               console.error(
                 `[Security] Failed to determine CF landscape: ${error instanceof Error ? error.message : String(error)}. ` +
-                `Omitting destination URL to prevent route hijacking.`
+                  `Omitting destination URL to prevent route hijacking.`
               );
               // Don't set URL - fail safe
             }
@@ -1205,11 +1209,11 @@ export async function generateTemplateBasedMetadata(
       } else {
         throw new Error(
           `yo executable not found in trusted locations.\n` +
-          `Tried:\n` +
-          `  - ${yoExecutable}\n` +
-          `  - ${yoExecutableGlobal}\n` +
-          `  - System trusted directories\n` +
-          `Please install generator-mdk: npm install -g yo @sap/generator-mdk`
+            `Tried:\n` +
+            `  - ${yoExecutable}\n` +
+            `  - ${yoExecutableGlobal}\n` +
+            `  - System trusted directories\n` +
+            `Please install generator-mdk: npm install -g yo @sap/generator-mdk`
         );
       }
     }
@@ -1228,10 +1232,11 @@ export async function generateTemplateBasedMetadata(
   // projectPath may come from CAP package.json name via getCapProjectName()
 
   // Check for control characters, newlines, shell metacharacters
+  // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>'"!*?~]/.test(projectPath)) {
     throw new Error(
       "Security violation: Project path contains dangerous characters that could enable command injection. " +
-      "Paths must not contain control characters, newlines, or shell metacharacters."
+        "Paths must not contain control characters, newlines, or shell metacharacters."
     );
   }
 
@@ -1316,9 +1321,10 @@ function resolveYoFromTrustedDirectories(): string | null {
           const isValidYo =
             canonicalPath.includes("/node_modules/") ||
             canonicalPath.includes("/.bin/") ||
-            trustedDirs.some(td =>
-              canonicalPath.startsWith(td + path.sep) ||
-              canonicalPath === path.join(td, binaryName)
+            trustedDirs.some(
+              td =>
+                canonicalPath.startsWith(td + path.sep) ||
+                canonicalPath === path.join(td, binaryName)
             );
 
           if (isValidYo) {
@@ -1327,7 +1333,7 @@ function resolveYoFromTrustedDirectories(): string | null {
           }
         }
       }
-    } catch (error) {
+    } catch {
       continue;
     }
   }

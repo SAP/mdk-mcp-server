@@ -87,7 +87,7 @@ export function validateFileIsNotDangerousSymlink(
   let stats: fs.Stats;
   try {
     stats = fs.lstatSync(absFilePath);
-  } catch (error) {
+  } catch {
     throw new Error(`File does not exist: ${filePath}`);
   }
 
@@ -105,7 +105,7 @@ export function validateFileIsNotDangerousSymlink(
     let canonicalTarget: string;
     try {
       canonicalTarget = fs.realpathSync(resolvedTarget);
-    } catch (error) {
+    } catch {
       throw new Error(
         `Symlink target does not exist or is inaccessible: ${resolvedTarget}. ` +
           `Original symlink: ${filePath}. ` +
@@ -167,7 +167,7 @@ export function safeWriteFile(
   let stats: fs.Stats | null;
   try {
     stats = fs.lstatSync(absFilePath);
-  } catch (err: unknown) {
+  } catch {
     // File doesn't exist - safe to create
     stats = null;
   }
@@ -203,8 +203,10 @@ export function safeWriteFile(
       const canonicalWorkspace = fs.realpathSync(absWorkspaceRoot);
 
       // Security: Ensure symlink target is within workspace boundaries
-      if (!canonicalTarget.startsWith(canonicalWorkspace + path.sep) &&
-          canonicalTarget !== canonicalWorkspace) {
+      if (
+        !canonicalTarget.startsWith(canonicalWorkspace + path.sep) &&
+        canonicalTarget !== canonicalWorkspace
+      ) {
         throw new Error(
           `Security violation: Cannot write to symlink pointing outside workspace.\n` +
             `  File: ${filePath}\n` +

@@ -1039,7 +1039,12 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                       const trimmed = pkg.trim();
 
                       // Check 1: Reject control characters, newlines, shell metacharacters
-                      if (/[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>\\'"!*?~\s]/.test(trimmed)) {
+                      if (
+                        // eslint-disable-next-line no-control-regex
+                        /[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>\\'"!*?~\s]/.test(
+                          trimmed
+                        )
+                      ) {
                         console.error(
                           `[Security] Rejected external package from .vscode/settings.json: "${pkg}" (contains dangerous characters)`
                         );
@@ -1058,7 +1063,11 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
 
                       // Check 3: Validate it looks like a valid npm package name
                       // Must start with @ or letter, only contains allowed chars
-                      if (!/^(@[a-z0-9-]+\/)?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/.test(trimmed)) {
+                      if (
+                        !/^(@[a-z0-9-]+\/)?[a-z0-9_-]+(\/[a-z0-9_-]+)*$/.test(
+                          trimmed
+                        )
+                      ) {
                         console.error(
                           `[Security] Rejected external package from .vscode/settings.json: "${pkg}" (doesn't match npm package format)`
                         );
@@ -1114,6 +1123,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
             const mobileServiceAppName = rawMobileServiceAppName.trim();
 
             // First check: Reject control characters and newlines explicitly
+            // eslint-disable-next-line no-control-regex
             if (/[\x00-\x1F\x7F\n\r]/.test(mobileServiceAppName)) {
               return {
                 content: [
@@ -1185,14 +1195,22 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                     // These fields are read from .service.metadata and interpolated into shell commands
 
                     // Validate destination.name
-                    if (destination.name && typeof destination.name === "string") {
+                    if (
+                      destination.name &&
+                      typeof destination.name === "string"
+                    ) {
                       const destName = destination.name.trim();
 
                       // Check for control characters, newlines, shell metacharacters
-                      if (/[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>\\'"!*?~]/.test(destName)) {
+                      if (
+                        // eslint-disable-next-line no-control-regex
+                        /[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>\\'"!*?~]/.test(
+                          destName
+                        )
+                      ) {
                         throw new Error(
                           `Invalid destination name in .service.metadata: contains dangerous characters. ` +
-                          `Destination names must only contain alphanumeric characters, dots, underscores, and hyphens.`
+                            `Destination names must only contain alphanumeric characters, dots, underscores, and hyphens.`
                         );
                       }
 
@@ -1200,7 +1218,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                       if (!APP_ID_REGEX.test(destName)) {
                         throw new Error(
                           `Invalid destination name in .service.metadata: "${destName}". ` +
-                          `Only alphanumeric characters, dots, underscores, and hyphens are allowed.`
+                            `Only alphanumeric characters, dots, underscores, and hyphens are allowed.`
                         );
                       }
 
@@ -1228,14 +1246,21 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
 
                         // Validate and append relativeUrl if present
                         if (destination.relativeUrl) {
-                          const relativeUrl = String(destination.relativeUrl).trim();
+                          const relativeUrl = String(
+                            destination.relativeUrl
+                          ).trim();
 
                           // Security: Strict validation to prevent command injection
                           // Check for control characters, newlines, shell metacharacters
-                          if (/[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>\\'"!*?~\s]/.test(relativeUrl)) {
+                          if (
+                            // eslint-disable-next-line no-control-regex
+                            /[\x00-\x1F\x7F\n\r;&|`$(){}[\]<>\\'"!*?~\s]/.test(
+                              relativeUrl
+                            )
+                          ) {
                             throw new Error(
                               `Invalid relativeUrl in .service.metadata: contains dangerous characters. ` +
-                              `Relative URLs must only contain alphanumeric characters, forward slashes, dots, underscores, and hyphens.`
+                                `Relative URLs must only contain alphanumeric characters, forward slashes, dots, underscores, and hyphens.`
                             );
                           }
 
@@ -1243,7 +1268,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                           if (!RELATIVE_URL_REGEX.test(relativeUrl)) {
                             throw new Error(
                               `Invalid relativeUrl in .service.metadata: "${relativeUrl}". ` +
-                              `Must match pattern: ${RELATIVE_URL_REGEX.source}`
+                                `Must match pattern: ${RELATIVE_URL_REGEX.source}`
                             );
                           }
 
@@ -1252,7 +1277,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                           if (!relativeUrl.startsWith("/")) {
                             throw new Error(
                               `Invalid relativeUrl in .service.metadata: "${relativeUrl}". ` +
-                              `Relative URL must start with a forward slash.`
+                                `Relative URL must start with a forward slash.`
                             );
                           }
 
@@ -1300,10 +1325,13 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
                 const externalsValue = match[1];
 
                 // Verify no shell metacharacters in the final string
-                if (/[;&|`$(){}[\]<>\\'"!\n\r\x00-\x1F\x7F]/.test(externalsValue)) {
+                if (
+                  // eslint-disable-next-line no-control-regex
+                  /[;&|`$(){}[\]<>\\'"!\n\r\x00-\x1F\x7F]/.test(externalsValue)
+                ) {
                   throw new Error(
                     `Security violation: Externals string contains dangerous characters. ` +
-                    `This should never happen - indicates a validation bypass attempt.`
+                      `This should never happen - indicates a validation bypass attempt.`
                   );
                 }
               }
@@ -1991,8 +2019,8 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
         if (metadataSize > MAX_METADATA_FILE_SIZE) {
           throw new Error(
             `Metadata file too large: ${(metadataSize / 1024 / 1024).toFixed(2)}MB. ` +
-            `Maximum allowed: ${(MAX_METADATA_FILE_SIZE / 1024 / 1024).toFixed(2)}MB. ` +
-            `The .service.metadata file would exceed mdk-create's parse limit.`
+              `Maximum allowed: ${(MAX_METADATA_FILE_SIZE / 1024 / 1024).toFixed(2)}MB. ` +
+              `The .service.metadata file would exceed mdk-create's parse limit.`
           );
         }
 

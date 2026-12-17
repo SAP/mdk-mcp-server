@@ -165,11 +165,13 @@ export class MobileServicesClient {
       // Security: CWE-532, CWE-200 - Sanitize error before throwing
       const safeError = sanitizeErrorForLogging(error);
       if (axios.isAxiosError(error)) {
+        // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it contains bearer tokens
         throw new Error(
           `Failed to list Mobile Services applications: ${safeError.message}` +
             (safeError.status ? ` (HTTP ${safeError.status})` : "")
         );
       }
+      // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it may contain sensitive data
       throw new Error(`Failed to list applications: ${safeError.message}`);
     }
   }
@@ -186,15 +188,18 @@ export class MobileServicesClient {
       const safeError = sanitizeErrorForLogging(error);
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 404) {
+          // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it contains bearer tokens
           throw new Error(
             `Mobile Services application '${appId}' not found (HTTP 404)`
           );
         }
+        // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it contains bearer tokens
         throw new Error(
           `Failed to get application details: ${safeError.message}` +
             (safeError.status ? ` (HTTP ${safeError.status})` : "")
         );
       }
+      // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it may contain sensitive data
       throw new Error(`Failed to get application: ${safeError.message}`);
     }
   }
@@ -251,7 +256,8 @@ export class MobileServicesClient {
             : "/" + pathSuffix;
 
           // Append to base URL pathname (URL class handles normalization)
-          baseUrl.pathname = baseUrl.pathname.replace(/\/$/, "") + normalizedPath;
+          baseUrl.pathname =
+            baseUrl.pathname.replace(/\/$/, "") + normalizedPath;
         }
 
         // Add /$metadata endpoint
@@ -294,6 +300,7 @@ export class MobileServicesClient {
         if (error instanceof Error && error.message.includes("Invalid")) {
           throw error; // Re-throw our validation errors
         }
+        // eslint-disable-next-line preserve-caught-error -- URL parsing error, doesn't contain sensitive data but no need for cause
         throw new Error(
           `Invalid destination URL: ${destination}. ${error instanceof Error ? error.message : String(error)}`
         );
@@ -333,12 +340,14 @@ export class MobileServicesClient {
         if (base64Size > MAX_BASE64_SIZE) {
           throw new Error(
             `Metadata response too large: ${(base64Size / 1024 / 1024).toFixed(2)}MB base64-encoded. ` +
-            `Maximum allowed: ${(MAX_BASE64_SIZE / 1024 / 1024).toFixed(2)}MB. ` +
-            `The backend metadata is too large to process safely.`
+              `Maximum allowed: ${(MAX_BASE64_SIZE / 1024 / 1024).toFixed(2)}MB. ` +
+              `The backend metadata is too large to process safely.`
           );
         }
 
-        const decoded = Buffer.from(body.bodyBase64, "base64").toString("utf-8");
+        const decoded = Buffer.from(body.bodyBase64, "base64").toString(
+          "utf-8"
+        );
 
         // Security: CWE-770, CWE-400 - Validate decoded size to prevent OOM and stranding
         // This matches mdk-create's 10MB parse guard to ensure the file remains usable
@@ -348,8 +357,8 @@ export class MobileServicesClient {
         if (decodedSize > MAX_DECODED_SIZE) {
           throw new Error(
             `Decoded metadata too large: ${(decodedSize / 1024 / 1024).toFixed(2)}MB. ` +
-            `Maximum allowed: ${(MAX_DECODED_SIZE / 1024 / 1024).toFixed(2)}MB. ` +
-            `The backend metadata exceeds safe processing limits and would cause mdk-create to fail.`
+              `Maximum allowed: ${(MAX_DECODED_SIZE / 1024 / 1024).toFixed(2)}MB. ` +
+              `The backend metadata exceeds safe processing limits and would cause mdk-create to fail.`
           );
         }
 
@@ -367,6 +376,7 @@ export class MobileServicesClient {
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 404) {
           // Don't include the original error as cause - it contains bearer tokens
+          // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it contains bearer tokens
           throw new Error(
             `Destination '${destination}' not found in Mobile Services app '${appId}'. ` +
               `Please check the destination name and ensure it's configured in Mobile Services. ` +
@@ -374,11 +384,13 @@ export class MobileServicesClient {
           );
         }
         // Don't include the original error as cause - it contains bearer tokens
+        // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it contains bearer tokens
         throw new Error(
           `Failed to fetch metadata: ${safeError.message}` +
             (safeError.status ? ` (HTTP ${safeError.status})` : "")
         );
       }
+      // eslint-disable-next-line preserve-caught-error -- Security: Never include cause, it may contain sensitive data
       throw new Error(`Failed to fetch metadata: ${safeError.message}`);
     }
   }
