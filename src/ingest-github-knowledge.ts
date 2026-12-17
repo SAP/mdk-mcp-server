@@ -141,8 +141,21 @@ if (isMainModule) {
         options.useCache = false;
         break;
       case "--github-token":
-        options.githubToken = args[++i];
-        break;
+        // Security: CWE-214, CWE-200 - Reject CLI token argument
+        // Process arguments are visible to all users via ps/procfs and persist in shell history
+        console.error(
+          "\n⚠️  SECURITY WARNING: Do not pass GitHub tokens via command line arguments!\n" +
+            "   Command line arguments are visible to all users on the system via 'ps aux'\n" +
+            "   and are saved in your shell history.\n\n" +
+            "   Use the GITHUB_TOKEN environment variable instead:\n" +
+            "     export GITHUB_TOKEN='ghp_...'\n" +
+            "     node build/ingest-github-knowledge.js\n\n" +
+            "   Or use a .env file in the project root:\n" +
+            "     echo 'GITHUB_TOKEN=ghp_...' > .env\n" +
+            "     node build/ingest-github-knowledge.js\n"
+        );
+        process.exit(1);
+      // eslint-disable-next-line no-fallthrough
       case "--vector-db":
         options.vectorDbPath = args[++i];
         break;
@@ -160,14 +173,16 @@ Usage: node build/ingest-github-knowledge.js [options]
 
 Options:
   --no-cache           Disable cache and fetch fresh content
-  --github-token TOKEN GitHub authentication token
   --vector-db PATH     Path to vector database file (default: ./knowledge.db)
   --chunk-size SIZE    Chunk size in characters (default: 1000)
   --chunk-overlap SIZE Chunk overlap in characters (default: 200)
   --help               Show this help message
 
 Environment Variables:
-  GITHUB_TOKEN         GitHub authentication token (can be used instead of --github-token)
+  GITHUB_TOKEN         GitHub authentication token (required for higher rate limits)
+                       NEVER pass tokens as command line arguments - they are visible
+                       to all users via 'ps aux' and persist in shell history.
+                       Use 'export GITHUB_TOKEN=...' or create a .env file instead.
         `);
         process.exit(0);
     }

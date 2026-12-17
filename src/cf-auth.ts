@@ -6,67 +6,87 @@ import { execSync } from "child_process";
 /**
  * Security: Resolve cf binary to a trusted absolute path
  * Only accepts cf binaries from system directories to prevent PATH injection
+ *
+ * CWE-426: Untrusted Search Path
+ * CWE-427: Uncontrolled Search Path Element
+ * CWE-78: OS Command Injection
+ *
+ * Fix: Never use "which" or "command -v" as they can be hijacked via PATH.
+ * Only search predefined trusted directories directly.
  */
 function resolveCFBinary(): string {
+  const binaryName = process.platform === "win32" ? "cf.exe" : "cf";
+
   // Trusted system directories where cf should be installed
-  const trustedPaths = [
-    "/usr/local/bin/cf",
-    "/usr/bin/cf",
-    "/opt/homebrew/bin/cf", // macOS Homebrew on Apple Silicon
-    "/home/linuxbrew/.linuxbrew/bin/cf", // Linux Homebrew
+  // Order matters: check most specific/secure locations first
+  const trustedDirs = [
+    "/usr/local/bin",
+    "/usr/bin",
+    "/opt/homebrew/bin", // macOS Homebrew on Apple Silicon
+    "/opt/local/bin", // macOS MacPorts
+    "/home/linuxbrew/.linuxbrew/bin", // Linux Homebrew
+    "/snap/bin", // Linux Snap
   ];
 
-  // On Windows, also check common installation paths
+  // On Windows, check common installation paths
   if (process.platform === "win32") {
-    trustedPaths.push(
-      "C:\\Program Files\\Cloud Foundry\\cf.exe",
-      "C:\\Program Files (x86)\\Cloud Foundry\\cf.exe"
+    trustedDirs.push(
+      "C:\\Program Files\\Cloud Foundry",
+      "C:\\Program Files (x86)\\Cloud Foundry"
     );
   }
 
-  // Check trusted paths first
-  for (const trustedPath of trustedPaths) {
-    if (fs.existsSync(trustedPath)) {
-      return trustedPath;
-    }
-  }
+  // Search trusted directories directly (never use PATH)
+  for (const dir of trustedDirs) {
+    const candidatePath = path.join(dir, binaryName);
 
-  // If not in trusted paths, try to resolve via PATH and validate
-  try {
-    const resolvedPath = execSync("which cf 2>/dev/null || command -v cf", {
-      encoding: "utf8",
-      stdio: "pipe",
-    }).trim();
+    try {
+      if (fs.existsSync(candidatePath)) {
+        const stats = fs.statSync(candidatePath);
 
-    if (resolvedPath && fs.existsSync(resolvedPath)) {
-      // Validate that the resolved path is in a system directory
-      const absolutePath = fs.realpathSync(resolvedPath);
+        // Verify it's a regular file, not a directory
+        if (stats.isFile()) {
+          // On Unix, verify executable permissions
+          if (process.platform !== "win32" && (stats.mode & 0o111) === 0) {
+            continue; // Not executable
+          }
 
-      // Only accept paths in system directories, not in user writable locations
-      const isInSystemDir =
-        absolutePath.startsWith("/usr/") ||
-        absolutePath.startsWith("/opt/") ||
-        absolutePath.startsWith("/home/linuxbrew/") ||
-        (process.platform === "win32" &&
-          absolutePath.match(/^[A-Z]:\\Program Files/i));
+          // Resolve symlinks to get canonical path
+          const canonicalPath = fs.realpathSync(candidatePath);
 
-      if (isInSystemDir) {
-        return absolutePath;
+          // Security: Verify canonical path is still in a trusted directory
+          // (prevents symlink to attacker-controlled location)
+          const isStillTrusted = trustedDirs.some(
+            td =>
+              canonicalPath.startsWith(td + path.sep) ||
+              canonicalPath === path.join(td, binaryName)
+          );
+
+          if (isStillTrusted) {
+            console.log(`[Security] Using validated CF CLI: ${canonicalPath}`);
+            return canonicalPath;
+          }
+
+          console.warn(
+            `[Security] CF binary at ${candidatePath} resolves to untrusted: ${canonicalPath}`
+          );
+        }
       }
-
-      console.warn(
-        `[Security] cf binary at ${absolutePath} is not in a trusted system directory`
-      );
+    } catch {
+      // Permission denied or other error - skip this directory
+      continue;
     }
-  } catch {
-    // PATH resolution failed
   }
 
-  // Fallback to bare name (will rely on PATH) with a warning
-  console.warn(
-    "[Security Warning] Could not resolve cf binary to a trusted path. Using PATH resolution."
+  // CF CLI not found in any trusted location
+  throw new Error(
+    "CF CLI not found in trusted system directories.\n" +
+      "Please install CF CLI:\n" +
+      "  - macOS: brew install cloudfoundry/tap/cf-cli@8\n" +
+      "  - Linux: Use your package manager or download from https://github.com/cloudfoundry/cli/releases\n" +
+      "  - Windows: Download from https://github.com/cloudfoundry/cli/releases\n" +
+      `Searched directories: ${trustedDirs.join(", ")}`
   );
-  return "cf";
 }
 
 // Cache the resolved cf binary path to avoid repeated resolution
@@ -162,6 +182,62 @@ export function isCFLoggedIn(): boolean {
 }
 
 /**
+ * Allowlist of legitimate SAP Cloud Foundry landscape domains
+ * This prevents SSRF attacks where an attacker manipulates ~/.cf/config.json
+ * to point at an attacker-controlled domain, causing OAuth tokens to be leaked.
+ *
+ * CWE-918: Server-Side Request Forgery (SSRF)
+ * CWE-522: Insufficiently Protected Credentials
+ */
+const SAP_CF_ALLOWED_DOMAINS = [
+  // SAP BTP Cloud Foundry landscapes
+  "sap.hana.ondemand.com", // Canary and production
+  "hana.ondemand.com", // Legacy format
+
+  // Regional SAP BTP landscapes
+  "eu10.hana.ondemand.com",
+  "eu11.hana.ondemand.com",
+  "eu20.hana.ondemand.com",
+  "eu30.hana.ondemand.com",
+  "us10.hana.ondemand.com",
+  "us20.hana.ondemand.com",
+  "us21.hana.ondemand.com",
+  "us30.hana.ondemand.com",
+  "ap10.hana.ondemand.com",
+  "ap11.hana.ondemand.com",
+  "ap12.hana.ondemand.com",
+  "ap20.hana.ondemand.com",
+  "ap21.hana.ondemand.com",
+  "br10.hana.ondemand.com",
+  "ca10.hana.ondemand.com",
+  "jp10.hana.ondemand.com",
+  "jp20.hana.ondemand.com",
+  "in30.hana.ondemand.com",
+  "ch20.hana.ondemand.com",
+  "ae20.hana.ondemand.com",
+  "sa30.hana.ondemand.com",
+];
+
+/**
+ * Validate that a CF API host is from a legitimate SAP BTP landscape
+ * @param host The extracted host from CF target (e.g., "eu10.hana.ondemand.com")
+ * @returns true if host is in the SAP allowlist, false otherwise
+ */
+function isValidSAPLandscape(host: string): boolean {
+  // Exact match against allowlist
+  if (SAP_CF_ALLOWED_DOMAINS.includes(host)) {
+    return true;
+  }
+
+  // Check if host ends with any allowed domain (for subregions)
+  // e.g., "eu10-004.hana.ondemand.com" should match "hana.ondemand.com"
+  return SAP_CF_ALLOWED_DOMAINS.some(
+    allowedDomain =>
+      host === allowedDomain || host.endsWith(`.${allowedDomain}`)
+  );
+}
+
+/**
  * Get Mobile Services Admin API URL from CF configuration
  * @param landscapeType Mobile Services landscape type
  * @returns Admin API URL or null if CF not logged in
@@ -200,6 +276,23 @@ export function getMobileServicesAdminAPI(
 
   // Remove trailing slash if present
   host = host.replace(/\/$/, "");
+
+  // Security: Validate that the host is a legitimate SAP BTP landscape
+  // This prevents SSRF attacks where an attacker manipulates ~/.cf/config.json
+  // to cause OAuth tokens to be sent to attacker-controlled domains
+  if (!isValidSAPLandscape(host)) {
+    console.error(
+      `[Security] Rejected CF target host '${host}' - not in SAP BTP landscape allowlist`
+    );
+    console.error(
+      `[Security] This prevents sending OAuth tokens to potentially malicious domains`
+    );
+    throw new Error(
+      `Security: CF target '${config.Target}' is not a recognized SAP BTP landscape. ` +
+        `Refusing to send credentials to '${host}'. ` +
+        `If this is a legitimate SAP landscape, please report this issue.`
+    );
+  }
 
   // Build admin API URL
   const subdomain =

@@ -172,9 +172,13 @@ export abstract class TelemetryHelper {
   /**
    * Sends the telemetry event to the telemetry client.
    *
+   * Security: CWE-200, CWE-359 - Privacy Protection
+   * Never send absolute paths or PII. If appPath is provided, only send
+   * a non-reversible hash to protect user privacy while allowing analytics.
+   *
    * @param telemetryEventName - the event name to be reported
    * @param telemetryData - the telemetry data
-   * @param appPath - the path of the application
+   * @param appPath - the path of the application (will be hashed if telemetry enabled)
    * @returns - a promise that resolves when the event is sent
    */
   public static async sendTelemetry(
@@ -186,10 +190,42 @@ export abstract class TelemetryHelper {
       telemetryEventName,
       telemetryData
     );
+
+    // Security: CWE-200, CWE-359 - Never send absolute paths or PII
+    // Absolute paths contain usernames, client names, project names (PII)
+    // Examples: /Users/john.smith/clients/acme-corp/secret-project
+    //          C:\Users\jane.doe\Projects\confidential\app
+    //
+    // Send only a SHA-256 hash for analytics correlation without exposing
+    // username, client, or project names
+    let telemetryContext: { appPath: string } | undefined;
+
+    if (appPath) {
+      try {
+        // Create a non-reversible hash of the path
+        // This allows analytics to correlate events from the same project
+        // without exposing the actual path content
+        const crypto = await import("crypto");
+        const hash = crypto
+          .createHash("sha256")
+          .update(appPath)
+          .digest("hex")
+          .substring(0, 16); // Use first 16 chars for shorter logs
+
+        // Send hash instead of actual path to protect privacy
+        // Note: The field is still called 'appPath' for API compatibility,
+        // but the value is a hash, not the actual path
+        telemetryContext = { appPath: `hash:${hash}` };
+      } catch {
+        // If hashing fails, send without any path information
+        telemetryContext = undefined;
+      }
+    }
+
     await ClientFactory.getTelemetryClient().reportEvent(
       telemetryEvent,
       SampleRate.NoSampling,
-      appPath ? { appPath } : undefined
+      telemetryContext
     );
   }
 
