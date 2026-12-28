@@ -124,7 +124,7 @@
     "http-cache-semantics": "^4.1.1",
     "trim-newlines": "^3.0.1",
     "yargs-parser": "^22.0.0",
-    "adm-zip": "^0.6.0",
+    "adm-zip": "^0.7.0",
     "@sigstore/core": "^4.0.1",
     "sigstore": "^5.0.0",
     "got": "^16.0.0",
