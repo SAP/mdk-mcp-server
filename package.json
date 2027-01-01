@@ -104,7 +104,7 @@
     "uuid": "^14.0.0",
     "@xmldom/xmldom": "^0.9.5",
     "consolidate": "^1.0.4",
-    "comment-json": "^5.0.0",
+    "comment-json": "^6.0.0",
     "pacote": "^22.0.0",
     "tmp": "^0.2.7",
     "ws": "^8.21.0",
